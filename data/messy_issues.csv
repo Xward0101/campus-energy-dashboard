@@ -1,0 +1,35 @@
+csv_line,timestamp,building_id,kwh,issue,detail
+2,2026-09-23 12:00:00, b09,160.31,unknown_building,building_id ' b09' has a space and lowercase; fixable by trimming and uppercasing
+24,2026-09-21 22:00:00,B01,101.73,duplicate_row,exact copy of another row
+37,2026-09-22 10:00:00,B01,196.31,duplicate_row,exact copy of another row
+44,2026-09-22 18:00:00,B01,ERR,non_numeric_reading,kWh is the text 'ERR'
+95,2026-09-24 21:00:00,B01,,blank_reading,kWh cell is empty
+165,2026-09-27 21:00:00,B01,,blank_reading,kWh cell is empty
+266,2026-10-02 03:00:00,B01,99999.00,impossible_reading,far above any building's capacity
+406,2026-09-24 00:00:00,B03,-97.43,negative_reading,kWh below zero
+460,2026-09-26 12:00:00,B03,-29.03,negative_reading,kWh below zero
+506,2026-09-28 12:00:00,B03,n/a,non_numeric_reading,kWh is the text 'n/a'
+563,2026-09-30 22:00:00,B03,,blank_reading,kWh cell is empty
+661,2026-13-45 25:00:00,B03,142.35,malformed_timestamp,timestamp '2026-13-45 25:00:00' cannot be parsed
+815,2026-09-27 12:00:00,B09,-21.97,negative_reading,kWh below zero
+820,2026-09-27 17:00:00,B09,48250.00,impossible_reading,far above any building's capacity
+992,yesterday,B09,24.81,malformed_timestamp,timestamp 'yesterday' cannot be parsed
+993,2026-09-25 21:00:00,B11,163.22,unknown_building,building_id 'B11' is not in buildings.csv
+994,2026-09-29 00:00:00,B99,23.41,unknown_building,building_id 'B99' is not in buildings.csv
+995,2026-09-21 07:00:00,Kensington,86.06,unknown_building,building_id 'Kensington' is not in buildings.csv
+,2026-09-25 02:00:00,B03,,missing_hour,six-hour meter outage
+,2026-09-25 03:00:00,B03,,missing_hour,six-hour meter outage
+,2026-09-25 04:00:00,B03,,missing_hour,six-hour meter outage
+,2026-09-25 05:00:00,B03,,missing_hour,six-hour meter outage
+,2026-09-25 06:00:00,B03,,missing_hour,six-hour meter outage
+,2026-09-25 07:00:00,B03,,missing_hour,six-hour meter outage
+,2026-10-01 15:00:00,B09,,missing_hour,single dropped reading
+,2026-09-29 22:00:00,B03,,missing_hour,single dropped reading
+,2026-09-28 09:00:00,B01,,missing_hour,single dropped reading
+,2026-09-22 22:00:00,B09,,missing_hour,single dropped reading
+,2026-09-22 16:00:00,B01,,missing_hour,single dropped reading
+,2026-09-22 01:00:00,B01,,missing_hour,single dropped reading
+,2026-09-26 06:00:00,B09,,missing_hour,single dropped reading
+,2026-09-27 08:00:00,B03,,missing_hour,single dropped reading
+,2026-09-21 01:00:00,B01,,missing_hour,single dropped reading
+,2026-09-26 09:00:00,B01,,missing_hour,single dropped reading

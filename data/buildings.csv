@@ -1,0 +1,11 @@
+building_id,building_name,building_type,square_feet,base_kw,peak_kw,open_hour,close_hour,weekend_factor
+B01,Hartwell Library,library,92000,40,180,7,23,0.6
+B02,Sierra Science & Engineering,lab,118000,220,420,7,20,0.25
+B03,Founders Hall,admin,54000,25,140,8,17,0.0
+B04,Cedar Residence Hall,residential,76000,60,150,0,24,1.0
+B05,Willow Residence Hall,residential,61000,48,120,0,24,1.0
+B06,Brennan Recreation Center,recreation,83000,50,200,6,22,0.8
+B07,Mercer Student Union,student_life,70000,45,190,7,22,0.5
+B08,Oakview Dining Commons,dining,48000,70,260,6,21,0.9
+B09,Kensington Hall,classroom,88000,20,160,7,22,0.0
+B10,Lindqvist Fine Arts Center,arts,57000,18,110,9,21,0.3
