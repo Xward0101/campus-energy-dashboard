@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from validation import load_file, check_columns, EXPECTED_COLUMNS
+from validation import load_file, check_columns, check_has_rows, EXPECTED_COLUMNS
 
 #load_file tests
 def test_load_file_reads_good_csv():
@@ -61,3 +61,14 @@ def test_check_columns_drops_extra_columns():
     })
     result = check_columns(extra)
     assert "notes" not in result.columns
+
+#check_has_rows test
+def test_check_has_rows_good_table():
+    table = load_file("data/meter_readings.csv")
+    result = check_has_rows(table)
+    assert len(result) == 20160
+
+def test_check_has_rows_table_with_no_rows():
+    table = load_file("data/broken_header_only.csv")
+    with pytest.raises(ValueError, match="but no data rows"):
+        check_has_rows(table)

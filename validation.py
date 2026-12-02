@@ -19,6 +19,7 @@ def load_file(file):
     
     return table 
 
+
 def check_columns(table):
     table.columns = table.columns.str.strip().str.lower()
 
@@ -41,4 +42,10 @@ def check_columns(table):
     table = table[EXPECTED_COLUMNS]
     return table
 
+
+def check_has_rows(table):
+    if table.empty:
+        raise ValueError(f"The file has column headers but no data rows.")
+
+    return table
 
