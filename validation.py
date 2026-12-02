@@ -2,6 +2,14 @@ import pandas as pd
 
 EXPECTED_COLUMNS = ["timestamp", "building_id", "kwh"]
 
+# A reading more than this many times its building's median is treated as a meter error.
+# Highest real ratio in meter_readings.csv (12 weeks, waste included): about 7x.
+# Smallest impossible reading in messy_meter_readings.csv: about 482x.
+# 20 leaves room above normal use (so waste is never removed) and well below meter errors.
+SPIKE_MULTIPLIER = 20
+
+REPORT_COLUMNS = ["file_line", "timestamp", "building_id", "kwh", "issue", "detail"]
+
 
 def load_file(file):
     path_name = file.lower()
@@ -48,4 +56,18 @@ def check_has_rows(table):
 
     return table
 
-
+#Validating the data
+def validate(file, known_building_ids):
+    # --- file-level checks (stop with a clear error if the file can't be used) ---
+    table = load_file(file)
+    table = check_columns(table)
+    table = check_has_rows(table)
+    # --- prepare for row checks ---
+    table["file_line"] = table.index + 2
+    #     (do this BEFORE removing anything, so each row keeps its original line)
+    report = pd.DataFrame(REPORT_COLUMNS)
+    # --- row checks (we'll fill these in next) ---
+    table["building_id"] = table["building_id"].astype(str).str.strip().str.upper()
+    # return the clean table and the report
+    return table, report
+    
