@@ -1,4 +1,3 @@
-
 import pandas as pd
 
 EXPECTED_COLUMNS = ["timestamp", "building_id", "kwh"]
@@ -21,7 +20,7 @@ def load_file(file):
 
 
 def check_columns(table):
-    table.columns = table.columns.str.strip().str.lower()
+    table.columns = table.columns.astype(str).str.strip().str.lower()
 
     missing_columns = []
     for column in EXPECTED_COLUMNS:
@@ -45,7 +44,8 @@ def check_columns(table):
 
 def check_has_rows(table):
     if table.empty:
-        raise ValueError(f"The file has column headers but no data rows.")
+        raise ValueError("The file has column headers but no data rows.")
 
     return table
+
 
