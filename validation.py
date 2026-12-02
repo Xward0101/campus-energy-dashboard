@@ -65,7 +65,7 @@ def validate(file, known_building_ids):
     # --- prepare for row checks ---
     table["file_line"] = table.index + 2
     #     (do this BEFORE removing anything, so each row keeps its original line)
-    report = pd.DataFrame(REPORT_COLUMNS)
+    report = pd.DataFrame(columns=REPORT_COLUMNS)
     # --- row checks (we'll fill these in next) ---
     table["building_id"] = table["building_id"].astype(str).str.strip().str.upper()
     # return the clean table and the report
