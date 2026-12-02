@@ -63,11 +63,19 @@ def validate(file, known_building_ids):
     table = check_columns(table)
     table = check_has_rows(table)
     # --- prepare for row checks ---
-    table["file_line"] = table.index + 2
     #     (do this BEFORE removing anything, so each row keeps its original line)
+    table["file_line"] = table.index + 2
     report = pd.DataFrame(columns=REPORT_COLUMNS)
     # --- row checks (we'll fill these in next) ---
     table["building_id"] = table["building_id"].astype(str).str.strip().str.upper()
+    # --- duplicates ---
+    dupe_mask = table.duplicated(subset=EXPECTED_COLUMNS)
+    dupes = table[dupe_mask].copy()
+    dupes["issue"] = "duplicate_row"
+    dupes["detail"] = "exact copy of another row"
+    report = pd.concat([report, dupes])
+    table = table[~dupe_mask]
+    
     # return the clean table and the report
     return table, report
     

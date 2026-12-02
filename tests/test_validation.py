@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from validation import load_file, check_columns, check_has_rows, EXPECTED_COLUMNS
+from validation import *
 
 #load_file tests
 #1
@@ -101,3 +101,11 @@ def test_check_has_rows_table_with_no_rows():
     table = load_file("data/broken_header_only.csv")
     with pytest.raises(ValueError, match="but no data rows"):
         check_has_rows(table)
+
+#validate
+#13
+def test_validate_duplicate_row_check():
+    table, report = validate("data/messy_meter_readings.csv", [])
+    dupe_rows = report["issue"] == "duplicate_row"
+    assert dupe_rows.sum() == 2
+    
