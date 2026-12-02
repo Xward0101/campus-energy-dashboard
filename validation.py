@@ -1,18 +1,10 @@
 
 import pandas as pd
 
+EXPECTED_COLUMNS = ["timestamp", "building_id", "kwh"]
+
 
 def load_file(file):
-    # get the path name and make it lowercase (so .CSV counts as .csv)
-    #
-    # try:
-    #     if it ends in .csv -> read as csv
-    #     else if it ends in .xlsx -> read as excel (first sheet)
-    #     else -> raise a clear message: unsupported file type, list what we accept
-    # except the file is empty:
-    #     raise a clear message: the file is empty
-    #
-    # return the table
     path_name = file.lower()
 
     try:
@@ -26,4 +18,27 @@ def load_file(file):
         raise ValueError(f"The file {file} is empty.")
     
     return table 
+
+def check_columns(table):
+    table.columns = table.columns.str.strip().str.lower()
+
+    missing_columns = []
+    for column in EXPECTED_COLUMNS:
+        if column not in table.columns:
+            missing_columns.append(column)
+
+    if missing_columns:
+        expected = ", ".join(EXPECTED_COLUMNS)
+        found = ", ".join(list(table.columns))
+        missing = ", ".join(missing_columns)
+        raise ValueError(
+            f"The file has the wrong column headers. "
+            f"Expected: {expected}. "
+            f"Found: {found}. "
+            f"Missing: {missing}."
+        )
+
+    table = table[EXPECTED_COLUMNS]
+    return table
+
 
