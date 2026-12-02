@@ -75,7 +75,18 @@ def validate(file, known_building_ids):
     dupes["detail"] = "exact copy of another row"
     report = pd.concat([report, dupes])
     table = table[~dupe_mask]
-    
+    # --- unknown buildings ---
+    # 1. Make a True/False mask: which rows have a building_id NOT in known_building_ids?
+    unknown_mask = ~table["building_id"].isin(known_building_ids)
+    # 2. Pull those rows out into their own table, as a copy
+    unknowns = table[unknown_mask].copy()
+    # 3. Add an "issue" column and a "detail" column
+    unknowns["issue"] = "unknown_building"
+    unknowns["detail"] = "building id is not in buildings.csv"
+    # 4. Stack that table onto the bottom of the report
+    report = pd.concat([report, unknowns])
+    # 5. Keep only the rows that are NOT unknown
+    table = table[~unknown_mask]
     # return the clean table and the report
     return table, report
     

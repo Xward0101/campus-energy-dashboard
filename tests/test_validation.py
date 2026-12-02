@@ -3,6 +3,8 @@ import pytest
 
 from validation import *
 
+KNOWN_IDS = pd.read_csv("data/buildings.csv")["building_id"].tolist()
+
 #load_file tests
 #1
 def test_load_file_reads_good_csv():
@@ -105,7 +107,13 @@ def test_check_has_rows_table_with_no_rows():
 #validate
 #13
 def test_validate_duplicate_row_check():
-    table, report = validate("data/messy_meter_readings.csv", [])
+    table, report = validate("data/messy_meter_readings.csv", KNOWN_IDS)
     dupe_rows = report["issue"] == "duplicate_row"
     assert dupe_rows.sum() == 2
-    
+
+#14
+def test_validate_unknown_buildings():
+    table, report = validate("data/messy_meter_readings.csv", KNOWN_IDS)
+    unknown_rows = report["issue"] == "unknown_building"
+    assert unknown_rows.sum() == 3
+    assert "B09" in table["building_id"].values
