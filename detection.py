@@ -52,12 +52,12 @@ def flag_waste(table, baseline):
     Returns: a copy of table with three new columns:
         normal_kwh, is_waste (True/False), extra_kwh (0 when not waste)
     """
-    # 1. merge baseline onto table on building_id, is_weekend, hour
-    # 2. is_waste = off_hours AND kwh > normal_kwh * WASTE_MULTIPLIER
-    # 3. extra_kwh = kwh - normal_kwh where is_waste is True, otherwise 0
-    #    hint: (table["kwh"] - table["normal_kwh"]).where(table["is_waste"], 0)
-    # 4. return
-    pass
+    table = table.merge(
+        baseline, on=["building_id","is_weekend","hour"], how="left"
+        )
+    table["is_waste"] = (table["off_hours"]) & (table["kwh"]>table["normal_kwh"]*WASTE_MULTIPLIER)
+    table["extra_kwh"] = (table["kwh"] - table["normal_kwh"]).where(table["is_waste"], 0)
+    return table 
 
 
 def rank_by_cost(flagged, buildings, rate):

@@ -129,3 +129,84 @@ def test_learn_baseline_on_real_data():
     assert len(baseline) == 480
     # every slot has a value
     assert baseline["normal_kwh"].notna().all()
+
+
+# flag_waste tests
+def make_baseline(building, is_weekend, hour, normal_kwh):
+    """A one-slot baseline, written by hand so these tests don't depend on learn_baseline."""
+    return pd.DataFrame({
+        "building_id": [building],
+        "is_weekend": [is_weekend],
+        "hour": [hour],
+        "normal_kwh": [normal_kwh],
+    })
+
+#10
+def test_flag_waste_flags_off_hours_spike_and_counts_extra():
+    readings = make_readings([(WEDNESDAY, 3, "OFFICE")])   # 3am, office is closed
+    readings["kwh"] = [30.0]
+    marked = mark_off_hours(readings, FAKE_BUILDINGS)
+    flagged = flag_waste(marked, make_baseline("OFFICE", False, 3, 10.0))
+    assert flagged["is_waste"].tolist() == [True]
+    # only the amount above normal counts as waste: 30 - 10
+    assert flagged["extra_kwh"].tolist() == [20.0]
+
+#11
+def test_flag_waste_ignores_spike_during_open_hours():
+    readings = make_readings([(WEDNESDAY, 12, "OFFICE")])  # noon, office is open
+    readings["kwh"] = [100.0]
+    marked = mark_off_hours(readings, FAKE_BUILDINGS)
+    flagged = flag_waste(marked, make_baseline("OFFICE", False, 12, 10.0))
+    # busy during open hours is normal use, not waste
+    assert flagged["is_waste"].tolist() == [False]
+    assert flagged["extra_kwh"].tolist() == [0.0]
+
+#12
+def test_flag_waste_uses_multiplier_threshold():
+    # same closed slot on two Wednesdays, normal is 10
+    readings = make_readings([("2026-09-02", 3, "OFFICE"), ("2026-09-09", 3, "OFFICE")])
+    readings["kwh"] = [12.0, 13.0]   # 1.2x normal, then 1.3x normal
+    marked = mark_off_hours(readings, FAKE_BUILDINGS)
+    flagged = flag_waste(marked, make_baseline("OFFICE", False, 3, 10.0))
+    # 1.2x is under WASTE_MULTIPLIER (1.25), 1.3x is over it
+    assert flagged["is_waste"].tolist() == [False, True]
+    assert flagged["extra_kwh"].tolist() == pytest.approx([0.0, 3.0])
+
+#13
+def test_flag_waste_columns_and_rows():
+    readings = make_readings([(WEDNESDAY, 3, "OFFICE"), (WEDNESDAY, 12, "OFFICE")])
+    marked = mark_off_hours(readings, FAKE_BUILDINGS)
+    baseline = learn_baseline(marked)
+    flagged = flag_waste(marked, baseline)
+    assert len(flagged) == len(marked)
+    assert list(flagged.columns) == [
+        "timestamp", "building_id", "kwh", "hour", "is_weekend", "off_hours",
+        "normal_kwh", "is_waste", "extra_kwh",
+    ]
+
+#14
+def test_flag_waste_against_answer_key():
+    # The answer key is allowed here in tests, never in the app.
+    buildings = pd.read_csv("data/buildings.csv")
+    readings = pd.read_csv("data/meter_readings.csv", parse_dates=["timestamp"])
+    marked = mark_off_hours(readings, buildings)
+    flagged = flag_waste(marked, learn_baseline(marked))
+
+    planted = pd.read_csv("data/planted_waste_hourly.csv", parse_dates=["timestamp"])
+    planted = planted.merge(flagged, on=["timestamp", "building_id"], how="left")
+
+    # 1. catches most planted waste hours overall (currently about 68%)
+    assert planted["is_waste"].mean() >= 0.6
+    # 2. catches nearly all of every event except E3, the slow overnight drift
+    caught_by_event = planted.groupby("event_id")["is_waste"].mean()
+    for event in ["E1", "E2", "E4", "E5", "E6"]:
+        assert caught_by_event[event] >= 0.9, f"{event} only {caught_by_event[event]:.0%} caught"
+    # 3. buildings with no planted waste and no off-hours stay clean
+    waste_hours = flagged.groupby("building_id")["is_waste"].sum()
+    for building in ["B04", "B05", "B08"]:
+        assert waste_hours[building] == 0
+    # 4. few false alarms: at least 90% of flagged hours are real planted waste
+    #    (currently about 93%)
+    flagged_hours = flagged[flagged["is_waste"]][["timestamp", "building_id"]]
+    real = flagged_hours.merge(planted[["timestamp", "building_id"]], on=["timestamp", "building_id"])
+    assert len(real) / len(flagged_hours) >= 0.9

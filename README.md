@@ -27,7 +27,7 @@ meter file (.csv or .xlsx) ──> validation.py ──> detection.py ──> ap
 | `validation.py` | Is this file usable? Returns a clean table plus a problem report. | Done |
 | `detection.py` | Where is the waste and what does it cost? | In progress |
 | `app.py` | Streamlit interface only. No business logic. | Not started |
-| `tests/` | pytest tests, one file per module. | 24 validation tests passing |
+| `tests/` | pytest tests, one file per module. | 24 validation and 14 detection tests passing |
 
 All logic lives in plain Python modules so it can be tested with pytest. Streamlit only draws the results.
 
@@ -90,6 +90,58 @@ The answer key also doesn't list the conflicting reading on lines 2 and 720. The
 - Readings are expected on the hour. A reading at 00:30 would not count toward its hour, so that hour would show as missing.
 - Blank lines in a CSV are skipped while loading, so line numbers after a blank line would be off by one.
 
+## Detection
+
+Detection takes the clean table from validation and answers one question: where is electricity being used when a building should be quiet, and how much extra is it? It runs in steps, one small function each:
+
+| Step | Function | What it does |
+|---|---|---|
+| 1 | `mark_off_hours` | Labels each reading as open or off-hours, using each building's `open_hour`, `close_hour`, and `weekend_factor` |
+| 2 | `learn_baseline` | Learns each building's normal kWh for every hour, separately for weekdays and weekends |
+| 3 | `flag_waste` | Flags off-hours readings more than 1.25 times normal and works out the extra kWh |
+| 4 | `rank_by_cost` | Totals the extra kWh per building and turns it into dollars (in progress) |
+
+### How well it works
+
+The synthetic data has six planted waste events, listed in an answer key that the app never loads. A test runs detection on the full 12 weeks and compares the results against that key:
+
+| Measure | Result |
+|---|---|
+| Planted waste hours caught | 68% |
+| Planted extra kWh caught | 76% |
+| Flagged hours that are real planted waste | 93% |
+| Buildings with no waste that get flagged | B01 only, for 2 hours |
+
+By event:
+
+| Event | Building | Waste | Caught |
+|---|---|---|---|
+| E1 | B03 Founders Hall | HVAC on all night for two weeks | 100% |
+| E2 | B09 Kensington Hall | Left running on three weekends | 100% |
+| E4 | B10 Fine Arts | Kiln left on four nights | 100% |
+| E5 | B06 Recreation Center | Pool lights and heater on for ten nights | 100% |
+| E6 | B07 Student Union | Small overnight load for two weeks | 94% |
+| E3 | B02 Science & Engineering | Overnight load creeping up over five weeks | 19% |
+
+So detection finds five of the six events almost completely, and most of what it flags is real. The test fails if any of these numbers drop below a safe level, so a later change can't quietly make detection worse.
+
+### Design decisions
+
+- **Normal is learned from the meter data only.** `buildings.csv` also has `base_kw` and `peak_kw`, but those are the numbers the data was generated from. Using them would be peeking at the answer, and a real campus wouldn't have them anyway. Only the opening hours come from `buildings.csv`.
+- **Normal is the median, not the mean.** Waste happens on a few unusual nights. One waste night barely moves the median, but it would drag the mean up and partly hide itself. A test checks this directly: four nights at 10 kWh and one at 50 gives a normal of 10, not 18.
+- **Weekdays and weekends get separate baselines.** Many buildings run lighter on weekends, so 3am on a Saturday is compared with other Saturdays at 3am, not with weeknights.
+- **Weekends use `weekend_factor`.** A factor of 0 means the building is closed all weekend, so every weekend hour is off-hours. Any other factor means the building opens on weekends with its normal hours.
+- **Residence halls have no off-hours.** They are open 0 to 24, so the clock rule never marks them closed, with no special case needed.
+- **The waste threshold is 1.25 times normal.** In off-hours, buildings with no planted waste never go above about 1.24 times their normal reading. Planted waste runs from about 1.2 to 4.8 times normal. 1.25 sits just above everyday noise.
+- **Only the amount above normal counts as waste.** The building would have used its normal amount anyway, so `extra_kwh` is the reading minus normal, not the whole reading.
+- **Busy open hours are never waste.** A spike at noon on a weekday is normal use, so only off-hours readings can be flagged.
+
+### Known limitations
+
+- **Slow drift is hard to catch.** Event E3 creeps up over five weeks. Because it runs for so many nights, it pulls the median up with it, so normal rises along with the waste. A baseline learned from an earlier clean period would catch more of it.
+- **Holidays count as normal weekdays.** Labor Day and fall break run on a weekend schedule, but detection doesn't know about holidays. It affects only a few days.
+- **Small, steady waste below 25% of normal is missed** by design, to keep false alarms low.
+
 ## Course concepts
 
 | Concept | Where it appears |
@@ -97,8 +149,9 @@ The answer key also doesn't list the conflicting reading on lines 2 and 720. The
 | Functions and modular design | `validation.py` splits loading, column checks, and row checks into small functions; Streamlit is kept out of the logic |
 | Exception handling | `load_file` and `check_columns` raise `ValueError` with clear messages instead of crashing |
 | pandas boolean masks and filtering | Every row check in `validate` builds a True/False mask, copies the bad rows, and keeps the rest with `~mask` |
-| Grouped aggregation | `groupby("building_id")["kwh"].transform("median")` in the impossible reading check |
-| Unit testing with pytest | `tests/test_validation.py`, including tests that compare against the answer key |
+| Grouped aggregation | `groupby("building_id")["kwh"].transform("median")` in the impossible reading check, and the per-building, per-hour medians in `learn_baseline` |
+| Joining tables with merge | `mark_off_hours` merges in each building's opening hours; `flag_waste` merges the baseline back onto every reading |
+| Unit testing with pytest | `tests/test_validation.py` and `tests/test_detection.py`, including tests that compare against the answer key |
 
 ## Future improvements
 
