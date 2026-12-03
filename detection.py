@@ -75,12 +75,21 @@ def rank_by_cost(flagged, buildings, rate):
     # 1. group flagged by building_id and add up:
     #       waste_hours = how many rows have is_waste True  (hint: sum of a True/False column counts the Trues)
     #       extra_kwh   = total extra_kwh
-    #    hint: .agg(waste_hours=("is_waste", "sum"), extra_kwh=("extra_kwh", "sum"))
+    ranking = flagged.groupby("building_id").agg(
+        waste_hours=("is_waste", "sum"),
+        extra_kwh=("extra_kwh", "sum"),
+    ).reset_index()
     # 2. cost = extra_kwh * rate
+    ranking["cost"] = ranking["extra_kwh"] * rate
     # 3. merge in building_name from buildings
+    ranking = ranking.merge(
+        buildings[["building_id", "building_name"]], on="building_id", how="left"
+    )
     # 4. sort by cost, highest first, reset_index, and return
     #    (buildings with no waste stay in with $0, so staff can see they were checked)
-    pass
+    ranking = ranking.sort_values("cost", ascending=False, kind="stable").reset_index(drop=True)
+    ranking = ranking[["building_id", "building_name", "waste_hours", "extra_kwh", "cost"]]
+    return ranking
 
 
 def run_detection(table, buildings, rate):
@@ -90,9 +99,9 @@ def run_detection(table, buildings, rate):
         flagged: every reading with off_hours, normal_kwh, is_waste, extra_kwh (for the heat map)
         ranking: cost per building from rank_by_cost()
     """
-    # 1. marked = mark_off_hours(table, buildings)
-    # 2. baseline = learn_baseline(marked)
-    # 3. flagged = flag_waste(marked, baseline)
-    # 4. ranking = rank_by_cost(flagged, buildings, rate)
-    # 5. return flagged, ranking
-    pass
+    marked = mark_off_hours(table, buildings)
+    baseline = learn_baseline(marked)
+    flagged = flag_waste(marked, baseline)
+    ranking = rank_by_cost(flagged, buildings, rate)
+    return flagged, ranking
+    

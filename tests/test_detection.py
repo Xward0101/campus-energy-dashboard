@@ -10,6 +10,7 @@ from detection import *
 # base_kw is included on purpose, to check detection never copies it in.
 FAKE_BUILDINGS = pd.DataFrame({
     "building_id": ["OFFICE", "GYM", "DORM"],
+    "building_name": ["Office Building", "Gym", "Dorm"],
     "open_hour": [8, 6, 0],
     "close_hour": [17, 22, 24],
     "weekend_factor": [0.0, 0.5, 1.0],
@@ -210,3 +211,80 @@ def test_flag_waste_against_answer_key():
     flagged_hours = flagged[flagged["is_waste"]][["timestamp", "building_id"]]
     real = flagged_hours.merge(planted[["timestamp", "building_id"]], on=["timestamp", "building_id"])
     assert len(real) / len(flagged_hours) >= 0.9
+
+
+# rank_by_cost tests
+def make_flagged(rows):
+    """A small flagged table with only the columns rank_by_cost uses.
+    rows: list of (building_id, is_waste, extra_kwh)."""
+    return pd.DataFrame({
+        "building_id": [building for building, _, _ in rows],
+        "is_waste": [is_waste for _, is_waste, _ in rows],
+        "extra_kwh": [extra for _, _, extra in rows],
+    })
+
+#15
+def test_rank_by_cost_totals_hours_kwh_and_cost():
+    flagged = make_flagged([
+        ("OFFICE", True, 20.0),
+        ("OFFICE", True, 10.0),
+        ("OFFICE", False, 0.0),
+        ("GYM", True, 5.0),
+        ("DORM", False, 0.0),
+    ])
+    ranking = rank_by_cost(flagged, FAKE_BUILDINGS, 0.20)
+    office = ranking[ranking["building_id"] == "OFFICE"].iloc[0]
+    assert office["waste_hours"] == 2          # two True rows
+    assert office["extra_kwh"] == 30.0         # 20 + 10
+    assert office["cost"] == pytest.approx(6.0)  # 30 kWh x $0.20
+    assert office["building_name"] == "Office Building"
+
+#16
+def test_rank_by_cost_sorts_by_cost_not_hours():
+    flagged = make_flagged([
+        ("GYM", True, 1.0),     # GYM: 3 waste hours, but only 3 kWh
+        ("GYM", True, 1.0),
+        ("GYM", True, 1.0),
+        ("OFFICE", True, 50.0),  # OFFICE: 1 waste hour, 50 kWh
+        ("DORM", False, 0.0),
+    ])
+    ranking = rank_by_cost(flagged, FAKE_BUILDINGS, 0.20)
+    # fewer hours but more money ranks first, since staff act on cost
+    assert ranking["building_id"].tolist() == ["OFFICE", "GYM", "DORM"]
+
+#17
+def test_rank_by_cost_rate_scales_cost():
+    flagged = make_flagged([("OFFICE", True, 30.0), ("GYM", True, 10.0)])
+    cheap = rank_by_cost(flagged, FAKE_BUILDINGS, 0.10)
+    pricey = rank_by_cost(flagged, FAKE_BUILDINGS, 0.20)
+    # doubling the rate doubles every cost and doesn't change the order
+    assert pricey["cost"].tolist() == pytest.approx([c * 2 for c in cheap["cost"]])
+    assert pricey["building_id"].tolist() == cheap["building_id"].tolist()
+
+#18
+def test_rank_by_cost_columns_and_keeps_zero_waste_buildings():
+    flagged = make_flagged([("OFFICE", True, 30.0), ("DORM", False, 0.0)])
+    ranking = rank_by_cost(flagged, FAKE_BUILDINGS, 0.20)
+    assert list(ranking.columns) == ["building_id", "building_name", "waste_hours", "extra_kwh", "cost"]
+    # DORM had no waste but still appears with $0, so staff can see it was checked
+    dorm = ranking[ranking["building_id"] == "DORM"].iloc[0]
+    assert dorm["waste_hours"] == 0
+    assert dorm["cost"] == 0
+
+
+# run_detection tests
+#19
+def test_run_detection_on_real_data():
+    buildings = pd.read_csv("data/buildings.csv")
+    readings = pd.read_csv("data/meter_readings.csv", parse_dates=["timestamp"])
+    flagged, ranking = run_detection(readings, buildings, 0.15)
+    # flagged keeps every reading for the heat map
+    assert len(flagged) == len(readings)
+    # one ranking row per building, every building included
+    assert sorted(ranking["building_id"]) == sorted(buildings["building_id"])
+    # Kensington Hall (three weekends left running) costs the most
+    assert ranking["building_id"].iloc[0] == "B09"
+    # residence halls have no off-hours, so no waste cost
+    assert ranking.set_index("building_id").loc[["B04", "B05"], "cost"].sum() == 0
+    # the caller's table wasn't changed
+    assert list(readings.columns) == ["timestamp", "building_id", "kwh"]
