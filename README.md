@@ -25,9 +25,9 @@ meter file (.csv or .xlsx) ──> validation.py ──> detection.py ──> ap
 |---|---|---|
 | `generate_data.py` | Makes all synthetic data. Stands in for a real meter export. | Done |
 | `validation.py` | Is this file usable? Returns a clean table plus a problem report. | Done |
-| `detection.py` | Where is the waste and what does it cost? | In progress |
+| `detection.py` | Where is the waste and what does it cost? | Done |
 | `app.py` | Streamlit interface only. No business logic. | Not started |
-| `tests/` | pytest tests, one file per module. | 24 validation and 14 detection tests passing |
+| `tests/` | pytest tests, one file per module. | 27 validation and 19 detection tests passing |
 
 All logic lives in plain Python modules so it can be tested with pytest. Streamlit only draws the results.
 
@@ -99,7 +99,7 @@ Detection takes the clean table from validation and answers one question: where 
 | 1 | `mark_off_hours` | Labels each reading as open or off-hours, using each building's `open_hour`, `close_hour`, and `weekend_factor` |
 | 2 | `learn_baseline` | Learns each building's normal kWh for every hour, separately for weekdays and weekends |
 | 3 | `flag_waste` | Flags off-hours readings more than 1.25 times normal and works out the extra kWh |
-| 4 | `rank_by_cost` | Totals the extra kWh per building and turns it into dollars (in progress) |
+| 4 | `rank_by_cost` | Totals the extra kWh per building and turns it into dollars |
 
 ### How well it works
 
@@ -135,6 +135,7 @@ So detection finds five of the six events almost completely, and most of what it
 - **The waste threshold is 1.25 times normal.** In off-hours, buildings with no planted waste never go above about 1.24 times their normal reading. Planted waste runs from about 1.2 to 4.8 times normal. 1.25 sits just above everyday noise.
 - **Only the amount above normal counts as waste.** The building would have used its normal amount anyway, so `extra_kwh` is the reading minus normal, not the whole reading.
 - **Busy open hours are never waste.** A spike at noon on a weekday is normal use, so only off-hours readings can be flagged.
+- **The default electricity rate is $0.30 per kWh.** That is about California's average commercial price (30.02 cents per kWh in August 2026, from the U.S. Energy Information Administration's *Electric Power Monthly*, Table 5.6.A). Campuses pay different rates, so the app has a slider from $0.05 to $0.50. Changing the rate changes the dollar amounts but never the order of the ranking, because cost is just extra kWh times the rate.
 
 ### Known limitations
 

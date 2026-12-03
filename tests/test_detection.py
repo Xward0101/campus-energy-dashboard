@@ -277,7 +277,7 @@ def test_rank_by_cost_columns_and_keeps_zero_waste_buildings():
 def test_run_detection_on_real_data():
     buildings = pd.read_csv("data/buildings.csv")
     readings = pd.read_csv("data/meter_readings.csv", parse_dates=["timestamp"])
-    flagged, ranking = run_detection(readings, buildings, 0.15)
+    flagged, ranking = run_detection(readings, buildings, 0.30)  # California commercial average
     # flagged keeps every reading for the heat map
     assert len(flagged) == len(readings)
     # one ranking row per building, every building included
