@@ -4,14 +4,62 @@ A Streamlit dashboard for campus facilities and sustainability staff. It loads h
 
 The demo runs on Alder Creek University, a fictional campus with synthetic data. No real university data is used. See [`data/README.md`](data/README.md) for what each data file is.
 
-## Running it
+## Getting started
+
+You need Python 3 and Git. The project was built and tested on Python 3.14.
+
+**1. Get the code**
+
+```
+git clone https://github.com/Xward0101/campus-energy-dashboard.git
+cd campus-energy-dashboard
+```
+
+**2. Create and activate a virtual environment**
+
+```
+python -m venv .venv
+.venv\Scripts\activate          # Windows
+source .venv/bin/activate       # Mac or Linux
+```
+
+**3. Install the packages**
 
 ```
 pip install -r requirements.txt
-python generate_data.py        # rebuild data/ (same output every time, seed 42)
-python -m pytest               # run all tests
-streamlit run app.py           # run the dashboard
 ```
+
+**4. Run the tests**
+
+```
+python -m pytest
+```
+
+You should see 50 passed.
+
+**5. Start the dashboard**
+
+```
+streamlit run app.py
+```
+
+A browser tab opens at http://localhost:8501. Press Ctrl + C in the terminal to stop it.
+
+**6. Try it out**
+
+- Tick **Use Demo Data** in the sidebar to load 12 weeks of readings for 10 buildings.
+- Or upload `data/messy_meter_readings.csv` to see the problem report in action.
+- Or upload any `data/broken_*.csv` file to see a clear error message instead of a crash.
+- Drag the **Electricity rate** slider to see the costs update.
+
+The data files are already included. To rebuild them, run `python generate_data.py`. It gives the same output every time (seed 42).
+
+## What the dashboard shows
+
+1. **Data check:** how many rows were kept and how many problems were found, with the full problem report in a dropdown.
+2. **Estimated waste:** total wasted cost, the most expensive building, and the number of waste hours flagged.
+3. **Cost ranking:** a bar chart and table of buildings, most expensive first.
+4. **Heat map:** wasted cost for each building on each day, so staff can see when the waste happened.
 
 ## How it fits together
 
@@ -21,13 +69,13 @@ meter file (.csv or .xlsx) ──> validation.py ──> detection.py ──> ap
                                     └──── problem report ────────────┘
 ```
 
-| File | Job | Status |
-|---|---|---|
-| `generate_data.py` | Makes all synthetic data. Stands in for a real meter export. | Done |
-| `validation.py` | Is this file usable? Returns a clean table plus a problem report. | Done |
-| `detection.py` | Where is the waste and what does it cost? | Done |
-| `app.py` | Streamlit interface only. No business logic. | Done |
-| `tests/` | pytest tests, one file per module. | 27 validation and 23 detection tests passing |
+| File | Job |
+|---|---|
+| `generate_data.py` | Makes all synthetic data. Stands in for a real meter export. |
+| `validation.py` | Is this file usable? Returns a clean table plus a problem report. |
+| `detection.py` | Where is the waste and what does it cost? |
+| `app.py` | Streamlit interface only. No business logic. |
+| `tests/` | 50 pytest tests, one file per module. |
 
 All logic lives in plain Python modules so it can be tested with pytest. Streamlit only draws the results.
 
@@ -67,7 +115,7 @@ Problem rows are moved into the report and the rest carry on. They run in this o
 | 8 | `negative_reading` | kWh below zero |
 | 9 | `impossible_reading` | kWh more than 20 times the building's median |
 
-On the messy test file, 975 rows come out clean and 19 file lines are reported, which adds back up to the 994 rows in the file. A test checks that every line is either kept or reported, so no row can quietly disappear.
+On the messy test file, 975 rows come out clean and 19 file lines are reported, which adds back up to the 994 rows in the file. Another 22 hours have no usable row at all, so the dashboard shows 41 problems in total. A test checks that every line is either kept or reported, so no row can quietly disappear.
 
 ### Design decisions
 
@@ -80,9 +128,7 @@ On the messy test file, 975 rows come out clean and 19 file lines are reported, 
 
 ### Differences from the answer key
 
-`messy_issues.csv` lists 16 missing hours. Validation finds 22: those 16, plus 6 hours whose row exists but is unusable (an unknown building ID, an unreadable timestamp, or the `' b09'` row that clashes with an existing B09 reading). The answer key knows which building those rows originally belonged to. Validation can't know that and shouldn't guess, so it reports those hours as missing.
-
-The answer key also doesn't list the conflicting reading on lines 2 and 720. The `' b09'` row becomes `B09` after tidying, and B09 already has a different reading at that hour.
+`messy_issues.csv` lists 16 missing hours, but validation finds 22. The extra 6 are hours whose row exists but is unusable, such as an unknown building ID or an unreadable timestamp. The answer key knows which building those rows belonged to; validation can't know that and shouldn't guess. Validation also catches one conflicting reading the key misses: the `' b09'` row on line 2 becomes `B09` after tidying and clashes with the B09 reading on line 720.
 
 ### Known limitations
 
@@ -158,10 +204,4 @@ So detection finds five of the six events almost completely, and most of what it
 
 ## Future improvements
 
-### Let staff match their own column names
-
-Right now the dashboard expects three columns: `timestamp`, `building_id`, and `kwh`. Headers are tidied first, so small differences like `kWh` or a stray space still work. But a file whose headers say `date`, `meter`, and `usage` is rejected with a message showing the expected and found columns.
-
-That can feel picky, since `date` and `timestamp` clearly mean the same thing. We chose not to guess on purpose. A wrong guess doesn't crash. It quietly produces cost numbers that look right but aren't. For example, `meter` might hold building names instead of IDs, and `usage` might be in kW instead of kWh. A clear error is safer than a confident wrong answer.
-
-A better fix would be to let the user decide. When the columns don't match, the app could show a dropdown for each required column ("Which of your columns is the timestamp?") and let the staff member pick. Staff stay in control, nothing is guessed, and files from different meter systems can still be used.
+**Let staff match their own column names.** Right now a file must have `timestamp`, `building_id`, and `kwh` columns (small differences like `kWh` are fine). A file with headers like `date`, `meter`, and `usage` is rejected on purpose, because a wrong guess wouldn't crash. It would quietly produce cost numbers that look right but aren't, for example if `usage` were in kW instead of kWh. A better fix would let staff choose from a dropdown which of their columns is the timestamp, building, and kWh, so nothing is guessed.
