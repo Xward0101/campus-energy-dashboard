@@ -10,7 +10,7 @@ The demo runs on Alder Creek University, a fictional campus with synthetic data.
 pip install -r requirements.txt
 python generate_data.py        # rebuild data/ (same output every time, seed 42)
 python -m pytest               # run all tests
-streamlit run app.py           # run the dashboard (once app.py exists)
+streamlit run app.py           # run the dashboard
 ```
 
 ## How it fits together
@@ -26,7 +26,7 @@ meter file (.csv or .xlsx) ──> validation.py ──> detection.py ──> ap
 | `generate_data.py` | Makes all synthetic data. Stands in for a real meter export. | Done |
 | `validation.py` | Is this file usable? Returns a clean table plus a problem report. | Done |
 | `detection.py` | Where is the waste and what does it cost? | Done |
-| `app.py` | Streamlit interface only. No business logic. | In progress |
+| `app.py` | Streamlit interface only. No business logic. | Done |
 | `tests/` | pytest tests, one file per module. | 27 validation and 23 detection tests passing |
 
 All logic lives in plain Python modules so it can be tested with pytest. Streamlit only draws the results.
@@ -149,9 +149,10 @@ So detection finds five of the six events almost completely, and most of what it
 | Concept | Where it appears |
 |---|---|
 | Functions and modular design | `validation.py` splits loading, column checks, and row checks into small functions; Streamlit is kept out of the logic |
-| Exception handling | `load_file` and `check_columns` raise `ValueError` with clear messages instead of crashing |
+| Exception handling | `load_file` and `check_columns` raise `ValueError` with clear messages, and `app.py` catches it with `try/except` and shows the message in a red box instead of crashing |
 | pandas boolean masks and filtering | Every row check in `validate` builds a True/False mask, copies the bad rows, and keeps the rest with `~mask` |
 | Grouped aggregation | `groupby("building_id")["kwh"].transform("median")` in the impossible reading check, and the per-building, per-hour medians in `learn_baseline` |
+| Reshaping with pivot tables | `daily_waste` uses `pivot_table` to turn hourly readings into a building by day grid of wasted cost for the heat map |
 | Joining tables with merge | `mark_off_hours` merges in each building's opening hours; `flag_waste` merges the baseline back onto every reading |
 | Unit testing with pytest | `tests/test_validation.py` and `tests/test_detection.py`, including tests that compare against the answer key |
 
