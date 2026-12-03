@@ -1,5 +1,6 @@
 import streamlit as st
 import pandas as pd
+import plotly.express as px
 
 from validation import validate
 from detection import run_detection
@@ -41,15 +42,40 @@ else:
         st.dataframe(report, hide_index=True)
 
 # --- 4. Headline metrics ---
-flagged, ranking = run_detection(table, buildings, rate)     # clean table, building list, slider rate
+flagged, ranking = run_detection(table, buildings, rate)     
 
-total_cost = ranking["cost"].sum()                   # add up the cost column
-top_name = ranking["building_name"].iloc[0]                   # first row's building name
+total_cost = ranking["cost"].sum()                   
+top_name = ranking["building_name"].iloc[0]                  
 top_cost = ranking["cost"].iloc[0]
-waste_hours = ranking["waste_hours"].sum()                  # add up the waste hours
+waste_hours = ranking["waste_hours"].sum()                  
 
 st.subheader("Estimated waste")
 m1, m2, m3 = st.columns(3)
 m1.metric("Total wasted cost", f"${total_cost:,.0f}")
-m2.metric("Top building", top_name, f"${top_cost:,.0f}", delta_color="red")
+m2.metric("Top building", top_name, f"${top_cost:,.0f}", delta_color="red", delta_arrow="off")
 m3.metric("Waste hours flagged", f"{waste_hours:,}")
+
+# --- 5. Cost ranking ---
+st.subheader("Buildings ranked by wasted energy cost")
+
+fig = px.bar(
+    ranking,
+    x="cost",                       # cost on the horizontal axis
+    y="building_name",                       # building names down the side
+    orientation="h",               # horizontal bars: long names stay readable
+    labels={"cost" : "Wasted energy cost ($)", "building_name": ""},
+)
+fig.update_layout(yaxis={"categoryorder": "total ascending"})   # biggest bar on top
+st.plotly_chart(fig)
+
+st.dataframe(
+    ranking,
+    hide_index=True,
+    column_config={
+        "cost": st.column_config.NumberColumn("Wasted cost", format="$%.0f"),
+        "extra_kwh": st.column_config.NumberColumn("Extra kWh", format="%.0f"),
+        "building_name": st.column_config.Column("Building"),
+        "building_id": st.column_config.Column("ID"),
+        "waste_hours": st.column_config.Column("Waste hours")
+    },
+)
