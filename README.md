@@ -1,5 +1,105 @@
 # Campus Energy Waste Dashboard
 
+A Streamlit dashboard for campus facilities and sustainability staff. It loads hourly electricity readings for each building, flags off-hours use that breaks a building's normal pattern, and ranks buildings by estimated wasted cost so staff know where to act first.
+
+The demo runs on Alder Creek University, a fictional campus with synthetic data. No real university data is used. See [`data/README.md`](data/README.md) for what each data file is.
+
+## Running it
+
+```
+pip install -r requirements.txt
+python generate_data.py        # rebuild data/ (same output every time, seed 42)
+python -m pytest               # run all tests
+streamlit run app.py           # run the dashboard (once app.py exists)
+```
+
+## How it fits together
+
+```
+meter file (.csv or .xlsx) ──> validation.py ──> detection.py ──> app.py
+                                    │                                ▲
+                                    └──── problem report ────────────┘
+```
+
+| File | Job | Status |
+|---|---|---|
+| `generate_data.py` | Makes all synthetic data. Stands in for a real meter export. | Done |
+| `validation.py` | Is this file usable? Returns a clean table plus a problem report. | Done |
+| `detection.py` | Where is the waste and what does it cost? | In progress |
+| `app.py` | Streamlit interface only. No business logic. | Not started |
+| `tests/` | pytest tests, one file per module. | 24 validation tests passing |
+
+All logic lives in plain Python modules so it can be tested with pytest. Streamlit only draws the results.
+
+## Validation
+
+`validate(file, known_building_ids)` takes a meter file and returns two tables:
+
+- **table**: the usable rows, with columns `timestamp, building_id, kwh`, real dates in `timestamp` and real numbers in `kwh`. This is what detection receives.
+- **report**: one row per problem, with the file line it came from, what the file said, an issue label, and a plain-English detail for staff.
+
+### File-level checks
+
+These stop with a clear error, because the file can't be used at all:
+
+| Check | Example message |
+|---|---|
+| Unsupported file type | "Please upload a .csv or .xlsx file." |
+| Empty file | "The file ... is empty." |
+| Wrong columns | Lists the expected, found, and missing columns |
+| Header but no rows | "The file has column headers but no data rows." |
+
+Headers are tidied first (spaces trimmed, lowercased), so `kWh` or ` Timestamp` still work. Extra columns are dropped.
+
+### Row-level checks
+
+Problem rows are moved into the report and the rest carry on. They run in this order, and the order matters:
+
+| # | Issue | What it catches |
+|---|---|---|
+| 1 | `duplicate_row` | Exact copy of an earlier row. The first copy is kept. |
+| 2 | `unknown_building` | Building ID not in `buildings.csv`. IDs are trimmed and uppercased first, so `' b09'` counts as `B09`. |
+| 3 | `malformed_timestamp` | Text that isn't a date and hour, like `yesterday` |
+| 4 | `missing_hour` | A building with no reading for an hour inside the file's time range |
+| 5 | `conflicting_reading` | Same building and hour with two different readings |
+| 6 | `blank_reading` | Empty kWh cell |
+| 7 | `non_numeric_reading` | kWh is text, like `ERR` or `n/a` |
+| 8 | `negative_reading` | kWh below zero |
+| 9 | `impossible_reading` | kWh more than 20 times the building's median |
+
+On the messy test file, 975 rows come out clean and 19 file lines are reported, which adds back up to the 994 rows in the file. A test checks that every line is either kept or reported, so no row can quietly disappear.
+
+### Design decisions
+
+- **Blank and `n/a` are different problems.** By default pandas turns text like `n/a`, `NA`, and `null` into missing values while loading. `load_file` turns that off, so only truly empty cells count as blank. A blank cell usually means the meter sent nothing; `ERR` or `n/a` means the meter reported a fault. Staff handle those differently.
+- **The report shows what the file actually said.** Bad rows are copied into the report before kWh and timestamps are converted, so staff see `ERR` and `yesterday` instead of empty cells.
+- **Missing hours are checked before the kWh checks.** An hour whose row was removed for a bad reading already has its own issue, so it isn't reported a second time as missing.
+- **Missing hours use the whole file's time range** and only the buildings in the file. A meter that died on the last day still shows up, and a file covering 3 buildings doesn't report thousands of gaps for the other 7.
+- **Conflicting readings flag both rows.** The code can't know which reading is right, so both go to the report and staff decide.
+- **The spike limit is 20 times the building's median.** The highest real reading in the clean data, waste included, is about 7 times its building's median. The smallest impossible reading in the messy file is about 482 times. 20 sits well between them, so real waste is never thrown out. The median is used instead of the mean because a single 99,999 kWh spike would drag the mean up but barely moves the median.
+
+### Differences from the answer key
+
+`messy_issues.csv` lists 16 missing hours. Validation finds 22: those 16, plus 6 hours whose row exists but is unusable (an unknown building ID, an unreadable timestamp, or the `' b09'` row that clashes with an existing B09 reading). The answer key knows which building those rows originally belonged to. Validation can't know that and shouldn't guess, so it reports those hours as missing.
+
+The answer key also doesn't list the conflicting reading on lines 2 and 720. The `' b09'` row becomes `B09` after tidying, and B09 already has a different reading at that hour.
+
+### Known limitations
+
+- `pd.to_datetime` guesses the date format from the first row. A valid date written a different way, like `2026-09-01 01:00` without seconds, would be reported as malformed.
+- Readings are expected on the hour. A reading at 00:30 would not count toward its hour, so that hour would show as missing.
+- Blank lines in a CSV are skipped while loading, so line numbers after a blank line would be off by one.
+
+## Course concepts
+
+| Concept | Where it appears |
+|---|---|
+| Functions and modular design | `validation.py` splits loading, column checks, and row checks into small functions; Streamlit is kept out of the logic |
+| Exception handling | `load_file` and `check_columns` raise `ValueError` with clear messages instead of crashing |
+| pandas boolean masks and filtering | Every row check in `validate` builds a True/False mask, copies the bad rows, and keeps the rest with `~mask` |
+| Grouped aggregation | `groupby("building_id")["kwh"].transform("median")` in the impossible reading check |
+| Unit testing with pytest | `tests/test_validation.py`, including tests that compare against the answer key |
+
 ## Future improvements
 
 ### Let staff match their own column names
