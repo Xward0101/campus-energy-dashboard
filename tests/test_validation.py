@@ -117,3 +117,79 @@ def test_validate_unknown_buildings():
     unknown_rows = report["issue"] == "unknown_building"
     assert unknown_rows.sum() == 3
     assert "B09" in table["building_id"].values
+
+#15
+def test_validate_blank_readings():
+    table, report = validate("data/messy_meter_readings.csv", KNOWN_IDS)
+    blank_rows = report["issue"] == "blank_reading"
+    assert blank_rows.sum() == 3
+
+#16
+def test_validate_non_numeric_readings():
+    table, report = validate("data/messy_meter_readings.csv", KNOWN_IDS)
+    text_rows = report[report["issue"] == "non_numeric_reading"]
+    assert len(text_rows) == 2
+    assert "ERR" in text_rows["kwh"].values
+    assert "n/a" in text_rows["kwh"].values
+
+#17
+def test_validate_clean_file_passes_untouched():
+    table, report = validate("data/meter_readings.csv", KNOWN_IDS)
+    assert report.empty
+    assert len(table) == 20160
+    assert table.isna().sum().sum() == 0
+
+#18
+def test_validate_every_row_is_kept_or_reported():
+    raw = load_file("data/messy_meter_readings.csv")
+    table, report = validate("data/messy_meter_readings.csv", KNOWN_IDS)
+    # missing hours have no line in the file, so only count report rows that came from a line
+    rows_from_file = report["file_line"].notna().sum()
+    assert len(table) + rows_from_file == len(raw)
+
+#19
+def test_validate_negative_readings():
+    table, report = validate("data/messy_meter_readings.csv", KNOWN_IDS)
+    negative_rows = report["issue"] == "negative_reading"
+    assert negative_rows.sum() == 3
+    assert (table["kwh"] < 0).sum() == 0
+
+#20
+def test_validate_impossible_readings():
+    table, report = validate("data/messy_meter_readings.csv", KNOWN_IDS)
+    spike_rows = report["issue"] == "impossible_reading"
+    assert spike_rows.sum() == 2
+    assert 99999 not in table["kwh"].values
+
+#21
+def test_validate_malformed_timestamps():
+    table, report = validate("data/messy_meter_readings.csv", KNOWN_IDS)
+    bad_time_rows = report[report["issue"] == "malformed_timestamp"]
+    assert len(bad_time_rows) == 2
+    assert "yesterday" in bad_time_rows["timestamp"].values
+
+#22
+def test_validate_missing_hours_include_answer_key():
+    table, report = validate("data/messy_meter_readings.csv", KNOWN_IDS)
+    missing = report[report["issue"] == "missing_hour"]
+    # 16 hours with no row at all, plus 6 hours whose row was unusable (bad building or timestamp)
+    assert len(missing) == 22
+    key = pd.read_csv("data/messy_issues.csv")
+    key_missing = key[key["issue"] == "missing_hour"]
+    found = set(zip(missing["building_id"], missing["timestamp"]))
+    for building, hour in zip(key_missing["building_id"], key_missing["timestamp"]):
+        assert (building, hour) in found
+
+#23
+def test_validate_conflicting_readings_flags_both_rows():
+    table, report = validate("data/messy_meter_readings.csv", KNOWN_IDS)
+    conflict_rows = report[report["issue"] == "conflicting_reading"]
+    assert sorted(conflict_rows["file_line"]) == [2, 720]
+
+#24
+def test_validate_clean_table_is_ready_for_detection():
+    table, report = validate("data/messy_meter_readings.csv", KNOWN_IDS)
+    assert list(table.columns) == EXPECTED_COLUMNS
+    assert pd.api.types.is_datetime64_any_dtype(table["timestamp"])
+    assert pd.api.types.is_float_dtype(table["kwh"])
+    assert table.isna().sum().sum() == 0

@@ -61,13 +61,26 @@ def check_has_rows(table):
 
 #Validating the data
 def validate(file, known_building_ids):
+    """Check a meter file and split it into usable rows and a problem report.
+
+    Inputs:
+        file: path to a .csv or .xlsx file with columns timestamp, building_id, kwh
+        known_building_ids: list of real building IDs (from buildings.csv)
+
+    Returns (table, report):
+        table: clean rows only, with real dates in timestamp and real numbers in kwh
+        report: one row per problem, with columns REPORT_COLUMNS
+
+    Raises ValueError with a clear message if the file can't be used at all.
+    """
     table = load_file(file)
     table = check_columns(table)
     table = check_has_rows(table)
     table["file_line"] = table.index + 2
     report = pd.DataFrame(columns=REPORT_COLUMNS)
-    # --- row checks ---
     table["building_id"] = table["building_id"].astype(str).str.strip().str.upper()
+    
+    # --- row checks ---
     # --- duplicates ---
     dupe_mask = table.duplicated(subset=EXPECTED_COLUMNS)
     dupes = table[dupe_mask].copy()
@@ -75,6 +88,7 @@ def validate(file, known_building_ids):
     dupes["detail"] = "exact copy of another row"
     report = pd.concat([report, dupes])
     table = table[~dupe_mask]
+    
     # --- unknown buildings ---
     unknown_mask = ~table["building_id"].isin(known_building_ids)
     unknowns = table[unknown_mask].copy()
@@ -82,6 +96,56 @@ def validate(file, known_building_ids):
     unknowns["detail"] = "building id is not in buildings.csv"
     report = pd.concat([report, unknowns])
     table = table[~unknown_mask]
+
+    # --- malformed timestamps ---
+    # 1. convert timestamp text to real dates; anything unreadable becomes NaT ("not a time")
+    #    note: pandas guesses the date format from the first row
+    real_times = pd.to_datetime(table["timestamp"], errors="coerce")
+    bad_time_mask = real_times.isna()
+    # 2-4. copy, label, add to report (BEFORE swapping, so the report keeps "yesterday")
+    bad_times = table[bad_time_mask].copy()
+    bad_times["issue"] = "malformed_timestamp"
+    bad_times["detail"] = "timestamp can't be read as a date and hour"
+    report = pd.concat([report, bad_times])
+    # 5. keep the rest, THEN swap in the real dates
+    table = table[~bad_time_mask].copy()
+    table["timestamp"] = real_times[~bad_time_mask]
+
+    # --- missing hours ---
+    # Done here, before the kwh checks, so an hour whose row was removed for a bad
+    # reading is not ALSO reported as missing. It already has its own issue.
+    # 1. every hour from the first to the last in the whole file (all buildings together,
+    #    so a meter that died on the last day still shows up)
+    if not table.empty:
+        all_hours = pd.date_range(table["timestamp"].min(), table["timestamp"].max(), freq="h")
+        missing_rows = []
+        # 2. only buildings in this file, not every known building, so a file that
+        #    covers 3 buildings doesn't report thousands of "missing" hours for the other 7
+        for building in table["building_id"].unique():
+            building_hours = set(table.loc[table["building_id"] == building, "timestamp"])
+            for hour in all_hours:
+                if hour not in building_hours:
+                    # no file_line or kwh: the row doesn't exist in the file
+                    missing_rows.append({
+                        "timestamp": hour,
+                        "building_id": building,
+                        "issue": "missing_hour",
+                        "detail": "no reading for this building and hour",
+                    })
+        # 3. add to the report; nothing is removed from table, we're reporting a gap
+        if missing_rows:
+            report = pd.concat([report, pd.DataFrame(missing_rows)])
+
+    # --- conflicting readings ---
+    # Same building and hour, but different kwh (exact copies were already removed).
+    # keep=False flags EVERY row in the clash, because we can't tell which one is right.
+    conflict_mask = table.duplicated(subset=["building_id", "timestamp"], keep=False)
+    conflicts = table[conflict_mask].copy()
+    conflicts["issue"] = "conflicting_reading"
+    conflicts["detail"] = "more than one different reading for this building and hour"
+    report = pd.concat([report, conflicts])
+    table = table[~conflict_mask]
+
     # --- blank readings ---
     # 1. mask: True where the raw kwh cell is empty
     blank_mask = table["kwh"].isna()
@@ -93,38 +157,52 @@ def validate(file, known_building_ids):
     # 5. keep the rest
     table = table[~blank_mask]
 
-    # # --- non-numeric readings ---
-    # # 1. convert to numbers; anything that can't convert becomes NaN
-    # numeric_kwh = pd.to_numeric(table["kwh"], errors="___")
-    # #    blanks are already gone, so any NaN now means text like "ERR"
-    # text_mask = numeric_kwh.___()
-    # # 2-4. copy, label, add to report (BEFORE replacing kwh, so the report keeps "ERR")
-    # texts = table[___].copy()
-    # texts["issue"] = "___"
-    # texts["detail"] = "___"
-    # report = pd.concat([___, ___])
-    # # 5. keep the rest, THEN swap in the numbers
-    # table = table[___].copy()
-    # table["kwh"] = numeric_kwh[___]
+    # --- non-numeric readings ---
+    # 1. convert to numbers; anything that can't convert becomes NaN
+    numeric_kwh = pd.to_numeric(table["kwh"], errors="coerce")
+    #    blanks are already gone, so any NaN now means text like "ERR"
+    text_mask = numeric_kwh.isna()
+    # 2-4. copy, label, add to report (BEFORE replacing kwh, so the report keeps "ERR")
+    texts = table[text_mask].copy()
+    texts["issue"] = "non_numeric_reading"
+    texts["detail"] = "kwh reading is non-numeric"
+    report = pd.concat([report,texts])
+    # 5. keep the rest, THEN swap in the numbers
+    table = table[~text_mask].copy()
+    table["kwh"] = numeric_kwh[~text_mask]
 
-    # # --- negative readings ---
-    # negative_mask = table["kwh"] ___ 0
-    # negatives = table[___].copy()
-    # negatives["issue"] = "___"
-    # negatives["detail"] = "___"
-    # report = pd.concat([___, ___])
-    # table = table[___]
+    # --- negative readings ---
+    # a meter can't use less than zero electricity
+    negative_mask = table["kwh"] < 0
+    negatives = table[negative_mask].copy()
+    negatives["issue"] = "negative_reading"
+    negatives["detail"] = "kwh is below zero, which a meter can't record"
+    report = pd.concat([report, negatives])
+    table = table[~negative_mask]
 
-    # # --- impossible readings ---
-    # # 1. each row gets its own building's median kwh (same length as table)
-    # building_median = table.groupby("___")["kwh"].transform("___")
-    # # 2. too high = more than SPIKE_MULTIPLIER times that median
-    # spike_mask = table["kwh"] > building_median * ___
-    # spikes = table[___].copy()
-    # spikes["issue"] = "___"
-    # spikes["detail"] = "___"
-    # report = pd.concat([___, ___])
-    # table = table[___]
-    
+    # --- impossible readings ---
+    # 1. each row gets its own building's median kwh (same length as table)
+    building_median = table.groupby("building_id")["kwh"].transform("median")
+    # 2. too high = more than SPIKE_MULTIPLIER times that median
+    spike_mask = table["kwh"] > building_median * SPIKE_MULTIPLIER
+    spikes = table[spike_mask].copy()
+    spikes["issue"] = "impossible_reading"
+    spikes["detail"] = f"kwh is more than {SPIKE_MULTIPLIER} times this building's typical reading"
+    report = pd.concat([report, spikes])
+    table = table[~spike_mask]
+
+    # --- wrap-up ---
+    # 1. report: only the report columns, in order
+    report = report[REPORT_COLUMNS]
+    # 2. line numbers as whole numbers; missing hours show <NA> since they have no line
+    report["file_line"] = report["file_line"].astype("Int64")
+    # 3. timestamps as text, so bad ones ("yesterday") and good ones look the same in the report
+    report["timestamp"] = report["timestamp"].astype(str)
+    # 4. sort by line so staff can follow along in the file; missing hours go at the end
+    report = report.sort_values("file_line", na_position="last", kind="stable")
+    report = report.reset_index(drop=True)
+    # 5. clean table: back to the three expected columns (detection doesn't need file_line)
+    table = table[EXPECTED_COLUMNS].reset_index(drop=True)
+
     return table, report
     
