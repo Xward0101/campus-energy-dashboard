@@ -3,7 +3,7 @@ import pandas as pd
 import plotly.express as px
 
 from validation import validate
-from detection import run_detection
+from detection import run_detection, daily_waste
 
 st.set_page_config(page_title="Energy Dash", layout="wide")
 st.title("Campus Energy Waste Dashboard")
@@ -79,3 +79,19 @@ st.dataframe(
         "waste_hours": st.column_config.Column("Waste hours")
     },
 )
+
+# --- 6. Heat map ---
+st.subheader("Wasted cost by building and day")
+
+heat = daily_waste(flagged, rate)
+heat = heat.loc[ranking["building_id"]]           # same order as the ranking, worst on top
+heat.index = ranking["building_name"]             # show names instead of IDs
+
+fig2 = px.imshow(
+    heat,
+    aspect="auto",                                 # stretch to fill the width
+    color_continuous_scale="Reds",                 # white = no waste, dark red = costly
+    labels={"x": "Date", "y": "", "color": "Wasted cost ($)"},
+)
+st.plotly_chart(fig2)
+
