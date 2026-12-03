@@ -26,7 +26,7 @@ meter file (.csv or .xlsx) ──> validation.py ──> detection.py ──> ap
 | `generate_data.py` | Makes all synthetic data. Stands in for a real meter export. | Done |
 | `validation.py` | Is this file usable? Returns a clean table plus a problem report. | Done |
 | `detection.py` | Where is the waste and what does it cost? | Done |
-| `app.py` | Streamlit interface only. No business logic. | Not started |
+| `app.py` | Streamlit interface only. No business logic. | In progress |
 | `tests/` | pytest tests, one file per module. | 27 validation and 19 detection tests passing |
 
 All logic lives in plain Python modules so it can be tested with pytest. Streamlit only draws the results.
