@@ -1,3 +1,5 @@
+import io
+
 import pandas as pd
 import pytest
 
@@ -193,3 +195,35 @@ def test_validate_clean_table_is_ready_for_detection():
     assert pd.api.types.is_datetime64_any_dtype(table["timestamp"])
     assert pd.api.types.is_float_dtype(table["kwh"])
     assert table.isna().sum().sum() == 0
+
+
+# uploaded file tests
+# Streamlit's file_uploader gives an object, not a path: the file's bytes plus a .name.
+# FakeUpload copies that shape so these tests don't need Streamlit running.
+class FakeUpload(io.BytesIO):
+    def __init__(self, data, name):
+        super().__init__(data)
+        self.name = name
+
+#25
+def test_load_file_reads_uploaded_csv():
+    with open("data/meter_readings.csv", "rb") as f:
+        upload = FakeUpload(f.read(), "meter_readings.csv")
+    table = load_file(upload)
+    assert len(table) == 20160
+    assert list(table.columns) == EXPECTED_COLUMNS
+
+#26
+def test_load_file_uploaded_wrong_type_names_the_file():
+    upload = FakeUpload(b"some notes", "notes.txt")
+    # the message shows the file's name, not the upload object
+    with pytest.raises(ValueError, match="notes.txt is an unsupported"):
+        load_file(upload)
+
+#27
+def test_validate_works_on_uploaded_file():
+    with open("data/messy_meter_readings.csv", "rb") as f:
+        upload = FakeUpload(f.read(), "messy_meter_readings.csv")
+    table, report = validate(upload, KNOWN_IDS)
+    # same result as passing the path: 975 clean rows (see README)
+    assert len(table) == 975

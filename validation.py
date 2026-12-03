@@ -12,9 +12,9 @@ REPORT_COLUMNS = ["file_line", "timestamp", "building_id", "kwh", "issue", "deta
 
 
 def load_file(file):
-    path_name = file.lower()
-
-    # By default pandas quietly turns text like "n/a", "NA", or "null" into NaN (missing).
+    name = getattr(file, "name", file)
+    path_name = name.lower()
+    # By default pandas turns text like "n/a", "NA", or "null" into NaN (missing).
     # We only want truly empty cells to be missing, so text like "n/a" stays as text
     # and can be reported as a non-numeric reading, showing staff what the file actually said.
     try:
@@ -23,9 +23,9 @@ def load_file(file):
         elif path_name.endswith(".xlsx"):
             table = pd.read_excel(file, keep_default_na=False, na_values=[""])
         else:
-            raise ValueError(f"The file {file} is an unsupported file type. Please upload a .csv or .xlsx file.")
+            raise ValueError(f"The file {name} is an unsupported file type. Please upload a .csv or .xlsx file.")
     except pd.errors.EmptyDataError:
-        raise ValueError(f"The file {file} is empty.")
+        raise ValueError(f"The file {name} is empty.")
     
     return table 
 
