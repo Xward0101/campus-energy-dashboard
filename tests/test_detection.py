@@ -86,3 +86,46 @@ def test_mark_off_hours_on_real_data():
     assert share_off["B05"] == 0
     # Founders Hall (open 8-17, closed weekends) is closed the most
     assert share_off.idxmax() == "B03"
+
+
+# learn_baseline tests
+# Five Wednesdays in a row, so one building-hour slot can have several readings.
+FIVE_WEDNESDAYS = ["2026-09-02", "2026-09-09", "2026-09-16", "2026-09-23", "2026-09-30"]
+
+#6
+def test_learn_baseline_uses_median_not_mean():
+    # 3am on five Wednesdays: four normal nights and one waste night
+    readings = make_readings([(date, 3, "OFFICE") for date in FIVE_WEDNESDAYS])
+    readings["kwh"] = [10.0, 10.0, 10.0, 10.0, 50.0]
+    baseline = learn_baseline(mark_off_hours(readings, FAKE_BUILDINGS))
+    # median is 10; the mean would be 18 and let the waste night raise "normal"
+    assert baseline["normal_kwh"].tolist() == [10.0]
+
+#7
+def test_learn_baseline_keeps_weekday_and_weekend_separate():
+    readings = make_readings([(WEDNESDAY, 3, "GYM"), (SATURDAY, 3, "GYM")])
+    readings["kwh"] = [10.0, 30.0]
+    baseline = learn_baseline(mark_off_hours(readings, FAKE_BUILDINGS))
+    # two slots for the same building and hour: one weekday, one weekend
+    assert len(baseline) == 2
+    weekday = baseline[~baseline["is_weekend"]]["normal_kwh"].iloc[0]
+    weekend = baseline[baseline["is_weekend"]]["normal_kwh"].iloc[0]
+    assert weekday == 10.0
+    assert weekend == 30.0
+
+#8
+def test_learn_baseline_columns():
+    readings = make_readings([(WEDNESDAY, 3, "OFFICE"), (WEDNESDAY, 12, "GYM")])
+    baseline = learn_baseline(mark_off_hours(readings, FAKE_BUILDINGS))
+    # renamed to normal_kwh so it won't clash with kwh when merged back in flag_waste
+    assert list(baseline.columns) == ["building_id", "is_weekend", "hour", "normal_kwh"]
+
+#9
+def test_learn_baseline_on_real_data():
+    buildings = pd.read_csv("data/buildings.csv")
+    readings = pd.read_csv("data/meter_readings.csv", parse_dates=["timestamp"])
+    baseline = learn_baseline(mark_off_hours(readings, buildings))
+    # 10 buildings x 2 (weekday or weekend) x 24 hours
+    assert len(baseline) == 480
+    # every slot has a value
+    assert baseline["normal_kwh"].notna().all()

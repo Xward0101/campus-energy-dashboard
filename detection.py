@@ -17,26 +17,14 @@ def mark_off_hours(table, buildings):
     Returns: a copy of table with three new columns: hour, is_weekend, off_hours
     """
     table = table.copy() 
-    # 1. add an hour column (0-23) from timestamp
-    #    hint: .dt.hour
     table["hour"] = table["timestamp"].dt.hour 
-    # 2. add an is_weekend column (True on Saturday and Sunday)
     table["is_weekend"] = table["timestamp"].dt.day_of_week >= 5
-    # 3. bring in each building's open_hour, close_hour, weekend_factor
-    #    hint: merge on building_id, keeping only those three columns plus building_id
     table = table.merge(
         buildings[["building_id","open_hour","close_hour","weekend_factor"]], on="building_id", how="left"
         )
-    # 4. closed_by_clock = hour is before open_hour OR at/after close_hour
-    #    (a residence hall with open 0 and close 24 is never closed by clock)
     closed_by_clock = (table["hour"]<table["open_hour"]) | (table["hour"]>=table["close_hour"])
-    # 5. closed_for_weekend = is_weekend AND weekend_factor == 0
-    #    (weekend_factor 0 means the building is closed all weekend)
     closed_for_weekend = (table["is_weekend"]) & (table["weekend_factor"]==0)
-    # 6. off_hours = closed_by_clock OR closed_for_weekend
-    #    hint: use | for "or" and & for "and" on pandas columns, with parentheses
     table["off_hours"] = closed_by_clock | closed_for_weekend
-    # 7. drop open_hour, close_hour, weekend_factor (no longer needed) and return
     table = table.drop(columns=["open_hour","close_hour","weekend_factor"])
     return table 
 
@@ -49,13 +37,9 @@ def learn_baseline(table):
     Returns: a small table with one row per building + is_weekend + hour,
              and a column normal_kwh (the median kwh for that slot)
     """
-    # 1. group by building_id, is_weekend, hour
-    # 2. take the median kwh of each group
-    #    why median and not mean: waste is a few unusual nights. The median ignores
-    #    them, so the waste doesn't drag "normal" up and hide itself.
-    # 3. rename the kwh column to normal_kwh
-    # 4. reset_index so the group columns become normal columns, then return
-    pass
+    normal = table.groupby(["building_id", "is_weekend", "hour"])["kwh"].median().reset_index()
+    normal = normal.rename(columns={"kwh": "normal_kwh"})
+    return normal
 
 
 def flag_waste(table, baseline):
