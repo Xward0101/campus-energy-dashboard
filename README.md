@@ -27,7 +27,7 @@ meter file (.csv or .xlsx) ──> validation.py ──> detection.py ──> ap
 | `validation.py` | Is this file usable? Returns a clean table plus a problem report. | Done |
 | `detection.py` | Where is the waste and what does it cost? | Done |
 | `app.py` | Streamlit interface only. No business logic. | In progress |
-| `tests/` | pytest tests, one file per module. | 27 validation and 19 detection tests passing |
+| `tests/` | pytest tests, one file per module. | 27 validation and 23 detection tests passing |
 
 All logic lives in plain Python modules so it can be tested with pytest. Streamlit only draws the results.
 
@@ -100,6 +100,7 @@ Detection takes the clean table from validation and answers one question: where 
 | 2 | `learn_baseline` | Learns each building's normal kWh for every hour, separately for weekdays and weekends |
 | 3 | `flag_waste` | Flags off-hours readings more than 1.25 times normal and works out the extra kWh |
 | 4 | `rank_by_cost` | Totals the extra kWh per building and turns it into dollars |
+| 5 | `daily_waste` | Totals wasted cost per building per day, for the heat map |
 
 ### How well it works
 

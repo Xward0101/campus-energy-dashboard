@@ -105,3 +105,25 @@ def run_detection(table, buildings, rate):
     ranking = rank_by_cost(flagged, buildings, rate)
     return flagged, ranking
     
+
+def daily_waste(flagged, rate):
+    """Wasted cost per building per day, for the heat map.
+
+    Inputs:
+        flagged: from flag_waste() (has timestamp, building_id, extra_kwh)
+        rate: electricity price in dollars per kWh
+
+    Returns: a table with one row per building and one column per date,
+        holding that day's wasted cost (0 when there was no waste)
+    """
+    daily = flagged.copy()
+    daily["date"] = daily["timestamp"].dt.date          # just the date part, no hour
+    daily["cost"] = daily["extra_kwh"] * rate                 # same cost rule as rank_by_cost
+    pivot = daily.pivot_table(
+        index="building_id",          # one row per building
+        columns="date",        # one column per day
+        values="cost",
+        aggfunc="sum",        # add up the hours in each day
+        fill_value=0,
+    )
+    return pivot

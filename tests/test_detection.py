@@ -288,3 +288,68 @@ def test_run_detection_on_real_data():
     assert ranking.set_index("building_id").loc[["B04", "B05"], "cost"].sum() == 0
     # the caller's table wasn't changed
     assert list(readings.columns) == ["timestamp", "building_id", "kwh"]
+
+
+# daily_waste tests
+def make_hourly_waste(rows):
+    """Build a small flagged table with only what daily_waste needs.
+    rows: list of (date, hour, building_id, extra_kwh)."""
+    return pd.DataFrame({
+        "timestamp": [pd.Timestamp(f"{date} {hour:02d}:00") for date, hour, _, _ in rows],
+        "building_id": [building for _, _, building, _ in rows],
+        "extra_kwh": [extra for _, _, _, extra in rows],
+    })
+
+WED_DATE = pd.Timestamp(WEDNESDAY).date()
+SAT_DATE = pd.Timestamp(SATURDAY).date()
+
+#20
+def test_daily_waste_adds_up_hours_in_a_day_and_applies_rate():
+    flagged = make_hourly_waste([
+        (WEDNESDAY, 2, "OFFICE", 20.0),
+        (WEDNESDAY, 3, "OFFICE", 10.0),
+        (WEDNESDAY, 12, "OFFICE", 0.0),   # open hour, no waste
+    ])
+    heat = daily_waste(flagged, 0.20)
+    # (20 + 10 + 0) kWh x $0.20 = $6 in one cell
+    assert heat.loc["OFFICE", WED_DATE] == pytest.approx(6.0)
+
+#21
+def test_daily_waste_one_row_per_building_one_column_per_day():
+    flagged = make_hourly_waste([
+        (WEDNESDAY, 2, "OFFICE", 10.0),
+        (SATURDAY, 2, "OFFICE", 5.0),
+        (WEDNESDAY, 2, "GYM", 0.0),
+    ])
+    heat = daily_waste(flagged, 1.0)
+    assert sorted(heat.index) == ["GYM", "OFFICE"]
+    assert list(heat.columns) == [WED_DATE, SAT_DATE]
+    # different days stay in different cells
+    assert heat.loc["OFFICE", WED_DATE] == pytest.approx(10.0)
+    assert heat.loc["OFFICE", SAT_DATE] == pytest.approx(5.0)
+
+#22
+def test_daily_waste_fills_empty_cells_with_zero():
+    flagged = make_hourly_waste([
+        (WEDNESDAY, 2, "OFFICE", 10.0),
+        (SATURDAY, 2, "GYM", 4.0),
+    ])
+    heat = daily_waste(flagged, 1.0)
+    # GYM has no reading on Wednesday and OFFICE none on Saturday: $0, not blank
+    assert heat.loc["GYM", WED_DATE] == 0
+    assert heat.loc["OFFICE", SAT_DATE] == 0
+    assert not heat.isna().any().any()
+
+#23
+def test_daily_waste_on_real_data_matches_ranking_total():
+    buildings = pd.read_csv("data/buildings.csv")
+    readings = pd.read_csv("data/meter_readings.csv", parse_dates=["timestamp"])
+    flagged, ranking = run_detection(readings, buildings, 0.30)
+    columns_before = list(flagged.columns)
+    heat = daily_waste(flagged, 0.30)
+    # 10 buildings x 84 days (12 weeks)
+    assert heat.shape == (10, 84)
+    # every wasted dollar lands in exactly one building-day cell
+    assert heat.values.sum() == pytest.approx(ranking["cost"].sum())
+    # the caller's flagged table wasn't changed
+    assert list(flagged.columns) == columns_before
